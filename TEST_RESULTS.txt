@@ -1,0 +1,23 @@
+
+> seatlock-cinema@1.0.0 test
+> node --test tests/api.test.mjs
+
+▶ SeatLock integration
+  ✔ inventory, separate shows and invalid IDs (19.255924ms)
+  ✔ two sessions race for the same seat (15.296985ms)
+  ✔ maximum six seats, stale checkout rejected, prices verified (22.593423ms)
+  ✔ restart persistence and owner cancellation (157.096357ms)
+  ✔ expired hold is released (189.370531ms)
+✔ SeatLock integration (593.874346ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 707.312757
+PASS camera, expansion, pause and seat comparison
+PASS five responsive widths
+PASS checkout, print, reload, cancellation
+PASS mobile date change, seat selection and release

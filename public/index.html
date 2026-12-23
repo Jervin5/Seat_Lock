@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>SeatLock · Beyond Orbit</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a href="/" class="brand"
+          ><img src="/icon.svg" alt="" />Seat<span>Lock</span></a
+        ><span class="city"
+          ><svg viewBox="0 0 24 24">
+            <path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 1116 0" />
+            <circle cx="12" cy="10" r="2.5" /></svg
+          >Bengaluru</span
+        ><button id="tickets">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M2 5h20v5a2 2 0 000 4v5H2v-5a2 2 0 000-4zM15 5v3m0 2v4m0 2v3"
+            /></svg
+          >My tickets <span id="count"></span>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <canvas width="1200" height="370" id="banner"></canvas>
+        <div class="hcopy">
+          <small>NOW SHOWING</small>
+          <h1>Beyond Orbit</h1>
+          <div class="meta">
+            Sci-Fi <i></i> 2h 18m <i></i> English <i></i> U/A 13+
+          </div>
+          <div class="location">
+            Nova Cinemas · Screen 01 <b>4K</b><b>Dolby Atmos</b>
+          </div>
+        </div>
+      </section>
+      <section class="schedule">
+        <label
+          >Show date<select id="date" aria-label="Show date"></select
+        ></label>
+        <div class="times">
+          <small>Showtime · IST</small>
+          <div id="times"></div>
+        </div>
+      </section>
+      <div class="layout">
+        <section class="panel map">
+          <div class="between">
+            <h2>Choose your seats</h2>
+            <span class="sub" id="hold">Up to 6 seats</span>
+          </div>
+          <div class="legend">
+            <span>Available</span><span>Selected</span><span>Held</span
+            ><span>Booked</span>
+          </div>
+          <div class="screen">
+            <svg viewBox="0 0 540 48" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="g" x2="0" y2="1">
+                  <stop stop-color="#62e7ff" stop-opacity=".26" />
+                  <stop offset="1" stop-color="#62e7ff" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <path d="M28 16Q270 -10 512 16L540 48H0Z" fill="url(#g)" />
+              <path
+                d="M28 16Q270 -10 512 16"
+                stroke="#9cd9ff"
+                stroke-width="3"
+                fill="none"
+              /></svg
+            >SCREEN
+          </div>
+          <div id="seats"></div>
+        </section>
+        <aside>
+          <section class="panel look" id="look">
+            <div class="between">
+              <h2>View from <span id="which">E6</span></h2>
+              <button id="expand" aria-label="Expand preview">
+                <svg viewBox="0 0 24 24">
+                  <path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5" />
+                </svg>
+              </button>
+            </div>
+            <div class="movie">
+              <canvas
+                id="view"
+                width="1200"
+                height="680"
+                aria-label="Animated cinema view from your seat"
+              ></canvas
+              ><button id="play"></button
+              ><span class="badge">SIMULATED VIEW</span>
+            </div>
+            <div class="stats">
+              <div><small>Distance</small><b id="distance"></b></div>
+              <div><small>Off center</small><b id="angle"></b></div>
+              <div><small>Screen tilt</small><b id="tilt"></b></div>
+            </div>
+            <div class="switch" id="switch"></div>
+          </section>
+          <section class="panel summary">
+            <div class="between">
+              <h2>Your booking</h2>
+              <button id="clear">Clear</button>
+            </div>
+            <div id="chosen"></div>
+            <div class="between total">
+              <span>Total</span><strong id="total">₹0</strong>
+            </div>
+            <button id="checkout" class="primary" disabled>
+              Select a seat
+            </button>
+            <p>Demo booking · No payment required</p>
+          </section>
+        </aside>
+      </div>
+      <footer>
+        SeatLock · Fictional cinema &amp; movie · Seat views are approximate.
+      </footer>
+    </main>
+    <dialog id="dialog">
+      <div class="between">
+        <h2 id="title"></h2>
+        <button id="close" aria-label="Close">✕</button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div role="status" id="toast"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
