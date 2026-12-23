@@ -1,36 +1,370 @@
-import * as THREE from 'https://esm.sh/three@0.170.0';
-const $=id=>document.getElementById(id), W=12, ROWS=8, COLS=12;
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x080914);scene.fog=new THREE.Fog(0x080914,22,55);
-const camera=new THREE.PerspectiveCamera(65,1,.1,120);const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.shadowMap.enabled=true;renderer.outputColorSpace=THREE.SRGBColorSpace;$('scene').appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0x8e9dff,0x0b0715,1.8));const light=new THREE.PointLight(0xa68aff,65,25);light.position.set(0,7,0);scene.add(light);
-const mat=(c,roughness=.7)=>new THREE.MeshStandardMaterial({color:c,roughness,metalness:.12});const wall=mat(0x16162c),floor=mat(0x24243b),seatMat=mat(0x424a75),bookedMat=mat(0x853d56),selectedMat=mat(0xb68aff),trim=mat(0x7569aa),doorMat=mat(0x2b2946);
-function box(w,h,d,m,x,y,z,parent=scene){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh}
-// Screen is at z=-11; row A is nearest the screen.
-box(22,.35,35,floor,0,-.25,1);box(.35,10,35,wall,-11,4.6,1);box(.35,10,35,wall,11,4.6,1);box(22,10,.35,wall,0,4.6,-16);box(22,10,.35,wall,0,4.6,18);
-for(let i=0;i<8;i++){const z=-5+i*2.55;box(21,.12,2.5,mat(i%2?0x23223a:0x29283e),0,i*.17,z);}
-// Animated movie artwork is drawn on a canvas and mapped onto a real screen plane.
-const movie=document.createElement('canvas');movie.width=1024;movie.height=576;const ctx=movie.getContext('2d');const texture=new THREE.CanvasTexture(movie);texture.colorSpace=THREE.SRGBColorSpace;
-const screenMesh=new THREE.Mesh(new THREE.PlaneGeometry(13,7.3),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));screenMesh.position.set(0,5,-15.7);scene.add(screenMesh);box(13.5,7.7,.15,mat(0xaca1f4),0,5,-15.8);
-const stars=Array.from({length:85},(_,i)=>({x:(i*197.73)%1024,y:(i*123.17)%576,r:1+(i%3)}));
-function drawMovie(t){const g=ctx.createLinearGradient(0,0,1024,576);g.addColorStop(0,'#080c29');g.addColorStop(.55,'#35205d');g.addColorStop(1,'#0b1741');ctx.fillStyle=g;ctx.fillRect(0,0,1024,576);for(const s of stars){ctx.globalAlpha=.45+.4*Math.sin(t*.001+s.x);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;const x=510+Math.sin(t*.00025)*65;const grad=ctx.createRadialGradient(x-45,220-55,10,x,230,165);grad.addColorStop(0,'#f4b6fa');grad.addColorStop(.65,'#9456c5');grad.addColorStop(1,'#33235f');ctx.fillStyle=grad;ctx.beginPath();ctx.arc(x,230,160,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 53px system-ui';ctx.fillText('BEYOND THE STARS',512,460);ctx.font='17px system-ui';ctx.letterSpacing='5px';ctx.fillText('ORIGINAL CINEMA PREVIEW',512,501);texture.needsUpdate=true}
-// Entrance doors at z=15.
-const leftPivot=new THREE.Group(),rightPivot=new THREE.Group();leftPivot.position.set(-2.25,2.4,15);rightPivot.position.set(2.25,2.4,15);scene.add(leftPivot,rightPivot);box(2.22,4.8,.25,doorMat,1.11,0,0,leftPivot);box(2.22,4.8,.25,doorMat,-1.11,0,0,rightPivot);box(.08,.55,.12,trim,1.95,0,.2,leftPivot);box(.08,.55,.12,trim,-1.95,0,.2,rightPivot);box(5.1,.45,.5,trim,0,5.1,15);
-const seats=[],clickables=[],seatById=new Map();let selected=new Set();let current=null;let phase='entrance',look=false, yaw=0,pitch=0,transition=null,doorsOpen=0;
-for(let r=0;r<ROWS;r++){for(let c=0;c<COLS;c++){const x=(c-5.5)*1.37+(c>=6?.65:-.65);const z=-5+r*2.55;const y=.17*r;const id=String.fromCharCode(65+r)+(c+1);const group=new THREE.Group();group.position.set(x,y,z);scene.add(group);const cushion=box(1.08,.32,.9,seatMat,0,.62,.12,group);const back=box(1.08,1.25,.22,seatMat,0,1.15,.68,group);box(.16,.52,1.08,trim,-.62,.55,.1,group);box(.16,.52,1.08,trim,.62,.55,.1,group);for(const m of [cushion,back]){m.userData.seat=id;clickables.push(m)}const obj={id,x,y,z,meshes:[cushion,back],price:r>=6?420:r>=3?320:240};seats.push(obj);seatById.set(id,obj)}}
-const $date=$('date');const localToday=new Date();$date.value=`${localToday.getFullYear()}-${String(localToday.getMonth()+1).padStart(2,'0')}-${String(localToday.getDate()).padStart(2,'0')}`;$date.min=$date.value;
-const key=()=>`seatlock3d:${$date.value}:${$('time').value}`;const read=()=>{try{return JSON.parse(localStorage.getItem('seatlock3d:tickets')||'[]')}catch{return []}};const booked=()=>new Set(read().filter(t=>t.show===key()).flatMap(t=>t.seats));
-function recolor(){const occupied=booked();for(const s of seats){const material=selected.has(s.id)?selectedMat:occupied.has(s.id)?bookedMat:seatMat;s.meshes.forEach(m=>m.material=material)}}
-function update(){const arr=[...selected];$('count').textContent=`${arr.length} seat${arr.length===1?'':'s'}`;$('total').textContent='₹'+arr.reduce((n,id)=>n+seatById.get(id).price,0).toLocaleString('en-IN');$('book').disabled=!arr.length;if(current){const s=seatById.get(current);const d=Math.hypot(s.x,s.z+15.7);const angle=Math.atan2(Math.abs(s.x),Math.abs(s.z+15.7))*180/Math.PI;$('seatTitle').textContent=`Viewing from ${current}`;$('seatDesc').textContent=`Row ${current[0]} · ${s.price===420?'Recliner':s.price===320?'Prime':'Classic'} · ₹${s.price}. This is the real perspective from the selected chair.`;$('distance').textContent=d.toFixed(1)+' m';$('angle').textContent=Math.round(angle)+'°'}else{$('seatTitle').textContent='Your seat awaits';$('seatDesc').textContent='Enter the auditorium and select a physical chair.';$('distance').textContent='—';$('angle').textContent='—'}recolor()}
-function move(to,duration=1300,onDone){transition={from:camera.position.clone(),to:new THREE.Vector3(...to.pos),start:performance.now(),duration,fromTarget:target.clone(),toTarget:new THREE.Vector3(...to.look),onDone};}
-let target=new THREE.Vector3(0,2,0);camera.position.set(0,2.1,22);camera.lookAt(target);
-function setPhase(p){phase=p;$('enter').hidden=p!=='entrance';$('back').hidden=p!=='seated';$('look').hidden=p!=='seated';$('stage').textContent=p==='entrance'?'01 / THE ENTRANCE':p==='auditorium'?'02 / SELECT A CHAIR':'03 / YOUR SEATED VIEW';$('hint').textContent=p==='entrance'?'Open the doors and step inside.':p==='auditorium'?'Click a 3D chair to walk to your seat.':'Drag to look around, or return to choose another seat.'}
-function enter(){if(phase!=='entrance')return;doorsOpen=1;setPhase('auditorium');move({pos:[0,7.4,15],look:[0,2,-7]},2200)}
-$('enter').onclick=enter;$('reset').onclick=()=>{setPhase('entrance');doorsOpen=0;look=false;yaw=0;pitch=0;move({pos:[0,2.1,22],look:[0,2,0]},1500)};$('back').onclick=()=>{setPhase('auditorium');look=false;yaw=0;pitch=0;move({pos:[0,7.4,15],look:[0,2,-7]},1200)};$('look').onclick=()=>{look=!look;$('look').textContent='Look around: '+(look?'On':'Off')};
-function selectSeat(id){if(phase==='entrance')return;const s=seatById.get(id);if(booked().has(id)){$('message').textContent=`${id} is already booked for this show.`;return}if(selected.has(id)){selected.delete(id)}else{if(selected.size>=6){$('message').textContent='Maximum six seats per booking.';return}selected.add(id)}current=id;update();setPhase('seated');look=false;yaw=0;pitch=0;$('look').textContent='Look around: Off';// Human eye height at selected row; forward line of sight to screen center.
-move({pos:[s.x,s.y+1.6,s.z+.08],look:[0,4.8,-15.7]},1450)}
-const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();let down=null;
-renderer.domElement.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)});renderer.domElement.addEventListener('pointerup',e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;if(phase==='seated'&&look){yaw=Math.max(-.9,Math.min(.9,yaw-dx*.004));pitch=Math.max(-.5,Math.min(.5,pitch-dy*.004));transition=null}else if(Math.hypot(dx,dy)<8&&phase==='auditorium'){const rect=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);ray.setFromCamera(pointer,camera);const hits=ray.intersectObjects(clickables,false);if(hits.length)selectSeat(hits[0].object.userData.seat)}down=null});
-$('book').onclick=()=>{if(!selected.size)return;const occupied=booked();if([...selected].some(s=>occupied.has(s))){$('message').textContent='A seat became unavailable. Please choose again.';selected.clear();update();return}const ticket={id:'SL'+Date.now().toString(36).toUpperCase(),show:key(),seats:[...selected],total:[...selected].reduce((n,id)=>n+seatById.get(id).price,0),created:new Date().toISOString()};localStorage.setItem('seatlock3d:tickets',JSON.stringify([...read(),ticket]));$('message').textContent=`Booking confirmed! ${ticket.id}. Open My tickets to view.`;selected.clear();update()};$('date').onchange=$('time').onchange=()=>{selected.clear();current=null;update()};
-$('tickets').onclick=()=>{const list=read();$('ticketList').innerHTML=list.length?'':'<p>No tickets yet.</p>';for(const t of list){const div=document.createElement('div');div.className='ticket';const heading=document.createElement('strong');heading.textContent=t.id;const detail=document.createElement('p');detail.textContent=`${t.show.split(':').slice(1).join(' · ')} · Seats ${t.seats.join(', ')} · ₹${t.total}`;const btn=document.createElement('button');btn.textContent='Cancel booking';btn.onclick=()=>{localStorage.setItem('seatlock3d:tickets',JSON.stringify(read().filter(x=>x.id!==t.id)));$('tickets').click();update()};div.append(heading,detail,btn);$('ticketList').append(div)}$('ticketDialog').showModal()};$('close').onclick=()=>$('ticketDialog').close();
-function resize(){const el=$('scene');const w=el.clientWidth,h=el.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false)}new ResizeObserver(resize).observe($('scene'));resize();update();setPhase('entrance');
-function ease(t){return t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2}let lastMovie=0;function animate(now){requestAnimationFrame(animate);if(now-lastMovie>40){drawMovie(now);lastMovie=now}leftPivot.rotation.y+=((doorsOpen?1.4:0)-leftPivot.rotation.y)*.035;rightPivot.rotation.y+=((doorsOpen?-1.4:0)-rightPivot.rotation.y)*.035;if(transition){const p=Math.min(1,(now-transition.start)/transition.duration),q=ease(p);camera.position.lerpVectors(transition.from,transition.to,q);target.lerpVectors(transition.fromTarget,transition.toTarget,q);camera.lookAt(target);if(p>=1){const done=transition.onDone;transition=null;done?.()}}else if(phase==='seated'&&look){const base=new THREE.Vector3(0,4.8,-15.7).sub(camera.position).normalize();const dir=base.clone().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);dir.applyAxisAngle(new THREE.Vector3(1,0,0),pitch);camera.lookAt(camera.position.clone().add(dir))}renderer.render(scene,camera)}requestAnimationFrame(animate);
+import { theater } from "./cinema.js";
+import { api } from "./api.js";
+const $ = (id) => document.getElementById(id),
+  move = theater(),
+  modal = $("dialog");
+let st,
+  focus = "E6",
+  offset = 0,
+  mode = "",
+  timer,
+  loading = false,
+  signature = "",
+  intent = "",
+  review = [];
+const cash = (n) => "₹" + n.toLocaleString("en-IN");
+const date = (s) =>
+  new Date(s.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+const time = (s) =>
+  (+s.slice(11, 13) % 12 || 12) +
+  ":" +
+  s.slice(14, 16) +
+  (+s.slice(11, 13) >= 12 ? " PM" : " AM");
+function toast(s) {
+  $("toast").textContent = s;
+  clearTimeout(timer);
+  timer = setTimeout(() => ($("toast").textContent = ""), 3400);
+}
+function showView(id) {
+  focus = id;
+  $("which").textContent = id;
+  move(id);
+  document
+    .querySelectorAll(".seat")
+    .forEach((b) => b.classList.toggle("preview", b.dataset.id === id));
+  $("switch").innerHTML =
+    st.mine.length > 1
+      ? st.mine
+          .map(
+            (i) =>
+              '<button class="' +
+              (i === id ? "picked" : "") +
+              '">' +
+              i +
+              "</button>",
+          )
+          .join("")
+      : "";
+}
+$("switch").onclick = (e) => {
+  if (e.target.tagName === "BUTTON") showView(e.target.textContent);
+};
+function expand() {
+  const open = $("look").classList.toggle("big");
+  $("expand").innerHTML = open
+    ? "✕"
+    : '<svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>';
+  $("expand").setAttribute(
+    "aria-label",
+    open ? "Close preview" : "Expand preview",
+  );
+  $("expand").focus();
+  for (const el of document.querySelectorAll(
+    "header,.hero,.schedule,.map,.summary,footer",
+  ))
+    el.inert = open;
+}
+$("expand").onclick = expand;
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("look").classList.contains("big")) expand();
+});
+function tick() {
+  if (!st) return;
+  const sec = Math.max(0, Math.ceil((st.expires - Date.now() - offset) / 1000));
+  $("hold").textContent = st.mine.length
+    ? "Held · " + Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0")
+    : "Up to 6 seats";
+  $("checkout").disabled = !st.mine.length || !sec;
+  if (mode === "review" && $("remaining")) {
+    $("remaining").textContent = sec + "s remaining";
+    $("confirm").disabled = !sec;
+  }
+}
+function render() {
+  const key = JSON.stringify([
+    st.show,
+    st.times,
+    st.busy,
+    st.taken,
+    st.mine,
+    st.tickets,
+  ]);
+  tick();
+  if (signature === key) return;
+  signature = key;
+  const day = st.show.slice(0, 10),
+    dates = [...new Set(st.times.map((s) => s.slice(0, 10)))];
+  $("date").innerHTML = dates
+    .map(
+      (d) =>
+        '<option value="' +
+        d +
+        '" ' +
+        (day === d ? "selected" : "") +
+        ">" +
+        date(d) +
+        "</option>",
+    )
+    .join("");
+  $("times").innerHTML = st.times
+    .filter((s) => s.startsWith(day))
+    .map(
+      (s) =>
+        '<button data-show="' +
+        s +
+        '" aria-pressed="' +
+        (s === st.show) +
+        '" class="' +
+        (s === st.show ? "picked" : "") +
+        '">' +
+        time(s) +
+        "</button>",
+    )
+    .join("");
+  const buttons = st.ids.map((id, i) => {
+    const active = st.mine.includes(id),
+      status = active
+        ? "on"
+        : st.taken.includes(id)
+          ? "taken"
+          : st.busy.includes(id)
+            ? "busy"
+            : "";
+    const name =
+      id +
+      " · " +
+      cash(st.prices[i]) +
+      (status === "busy" ? " · Held" : status === "taken" ? " · Booked" : "");
+    return (
+      '<button class="seat ' +
+      status +
+      '" title="' +
+      name +
+      '" aria-label="' +
+      name +
+      '" data-id="' +
+      id +
+      '" aria-pressed="' +
+      active +
+      '" ' +
+      (status && !active ? "disabled" : "") +
+      "><span>" +
+      (status === "taken" ? "×" : id.slice(1)) +
+      "</span></button>"
+    );
+  });
+  const prev = document.activeElement?.dataset.id;
+  $("seats").innerHTML = Array.from("ABCDEFGH", (letter, r) => {
+    let a = buttons.slice(r * 12, r * 12 + 12);
+    return (
+      ([0, 3, 7].includes(r)
+        ? '<div class="tier">' +
+          (r === 0 ? "Classic" : r === 3 ? "Prime" : "Recliner") +
+          " · " +
+          cash(st.prices[r * 12]) +
+          "</div>"
+        : "") +
+      '<div class="seatrow"><b>' +
+      letter +
+      "</b>" +
+      a.slice(0, 3).join("") +
+      "<i></i>" +
+      a.slice(3, 9).join("") +
+      "<i></i>" +
+      a.slice(9).join("") +
+      "<b>" +
+      letter +
+      "</b></div>"
+    );
+  }).join("");
+  if (prev)
+    document
+      .querySelector('[data-id="' + prev + '"]')
+      ?.focus({ preventScroll: true });
+  const total = st.mine.reduce((n, id) => n + st.prices[st.ids.indexOf(id)], 0);
+  $("chosen").textContent = st.mine.length
+    ? st.mine.join(" · ") +
+      " — " +
+      st.mine.length +
+      " ticket" +
+      (st.mine.length > 1 ? "s" : "")
+    : "Choose a seat to see the movie from that angle.";
+  $("clear").hidden = !st.mine.length;
+  $("clear").style.display = st.mine.length ? "" : "none";
+  $("total").textContent = cash(total);
+  $("count").textContent = st.tickets.length || "";
+  $("checkout").textContent = st.mine.length
+    ? "Review booking  →"
+    : "Select a seat";
+  if (!st.mine.includes(focus)) focus = st.mine.at(-1) || "E6";
+  showView(focus);
+}
+async function request(action = "read", extra = {}) {
+  if (loading) {
+    if (action !== "read") toast("Refreshing availability. Please try again.");
+    return;
+  }
+  loading = true;
+  try {
+    const data = api({ action, show: st?.show, ...extra });
+    if (!data.times) {
+      if (st) {
+        st = undefined;
+        signature = "";
+        modal.close();
+      }
+      toast(data.error || "Please reload.");
+      return;
+    }
+    const expired = st?.mine.length && action === "read" && !data.mine.length;
+    st = data;
+    offset = data.now - Date.now();
+    if (action === "toggle" && st.mine.includes(extra.seat)) focus = extra.seat;
+    if (mode === "review" && JSON.stringify(review) !== JSON.stringify(st.mine))
+      modal.close();
+    render();
+    if (expired) toast("Your hold has ended. Select seats again.");
+    if (data.error) {
+      modal.close();
+      toast(data.error);
+      return;
+    }
+    if (
+      action === "toggle" &&
+      st.mine.includes(extra.seat) &&
+      innerWidth <= 800
+    )
+      $("look").scrollIntoView({
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
+    if (data.ticket) receipt(data.ticket, true);
+    if (action === "cancel") list();
+  } catch {
+    toast("Something went wrong. Please reload the page.");
+  } finally {
+    loading = false;
+  }
+}
+$("seats").onclick = (e) => {
+  const id = e.target.closest("button")?.dataset.id;
+  if (id) request("toggle", { seat: id });
+};
+function change(show) {
+  $("date").value = st.show.slice(0, 10);
+  if (st.show === show) return;
+  if (!st.mine.length) return request("read", { show });
+  intent = show;
+  open(
+    "change",
+    "Change show?",
+    '<p class="note">Your current seats will be released.</p><button class="primary" id="change">Release and switch</button>',
+  );
+  $("change").onclick = () => {
+    modal.close();
+    request("release", { show: intent });
+  };
+}
+$("date").onchange = (e) =>
+  change(st.times.find((t) => t.startsWith(e.target.value)));
+$("times").onclick = (e) => {
+  if (e.target.dataset.show) change(e.target.dataset.show);
+};
+$("clear").onclick = () => request("release");
+function open(type, title, html) {
+  mode = type;
+  $("title").textContent = title;
+  $("body").innerHTML = html;
+  if (!modal.open) modal.showModal();
+}
+$("close").onclick = () => modal.close();
+modal.onclose = () => {
+  if (!modal.open) mode = "";
+};
+function details(t) {
+  return (
+    '<article class="ticket"><h3>Beyond Orbit</h3><p>Nova Cinemas · Screen 01</p><p>' +
+    date(t.show) +
+    " · " +
+    time(t.show) +
+    " IST</p><p>Seats <strong>" +
+    t.seats +
+    '</strong></p><div class="between"><code>' +
+    (t.id ? "SL-" + t.id : "TOTAL") +
+    "</code><strong>" +
+    t.total +
+    "</strong></div></article>"
+  );
+}
+$("checkout").onclick = () => {
+  review = st.mine.slice();
+  open(
+    "review",
+    "Review booking",
+    details({
+      show: st.show,
+      seats: review.join(", "),
+      total: $("total").textContent,
+    }) +
+      '<p class="note">Simulation only. No money will be charged.</p><span id="remaining"></span><button id="confirm" class="primary">Confirm booking</button>',
+  );
+  tick();
+  $("confirm").onclick = () => request("book", { seats: review });
+};
+function receipt(id, newTicket = false) {
+  const t = st.tickets.find((x) => x.id === id);
+  if (!t) return list();
+  const show = Date.parse(t.show + ":00+05:30");
+  open(
+    "receipt",
+    newTicket ? "Booking confirmed ✓" : "Your ticket",
+    details({ ...t, total: cash(t.total) }) +
+      '<p class="note">Demo ticket · No admission value</p><div class="between"><button id="print">Print / Save PDF</button>' +
+      (show > st.now ? '<button id="cancel">Cancel ticket</button>' : "") +
+      "</div>",
+  );
+  $("print").onclick = () => window.print();
+  if ($("cancel"))
+    $("cancel").onclick = () => {
+      open(
+        "cancel",
+        "Cancel booking?",
+        details({ ...t, total: cash(t.total) }) +
+          '<button id="yes" class="primary">Yes, release these seats</button>',
+      );
+      $("yes").onclick = () => request("cancel", { id });
+    };
+}
+function list() {
+  if (!st) return;
+  open(
+    "list",
+    "My tickets",
+    st.tickets.length
+      ? st.tickets
+          .map(
+            (t) =>
+              details({ ...t, total: cash(t.total) }) +
+              '<button class="primary" data-ticket="' +
+              t.id +
+              '">View ticket</button>',
+          )
+          .join("")
+      : '<p class="note">No tickets saved in this browser yet.</p>',
+  );
+}
+$("tickets").onclick = list;
+$("body").onclick = (e) => {
+  if (e.target.dataset.ticket) receipt(e.target.dataset.ticket);
+};
+request();
+setInterval(() => {
+  if (!document.hidden && !loading) request();
+}, 2500);
+setInterval(tick, 250);
